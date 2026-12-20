@@ -54,8 +54,14 @@ cat ~/.workbuddy/skills/alphapi-stem-xiaozhi-skill/VERSION
 
 ## 使用
 
-在 WorkBuddy 里说明"用这个 skill 把我的 AlphaPi STEAM 刷成小智 AI"即可触发；
-断点续做或排障（验证码无效、已绑定但不能对话、串口静默等）同样会触发。
+### 一句话触发
+
+在 WorkBuddy 里直接说：
+
+> 豆包/workbuddy，请使用这个 skill，帮我把我的 AlphaPi STEAM 刷成小智 AI
+
+断点续做（"继续完成未完成的任务"）或排障（验证码无效、已绑定但不能对话、串口静默等）
+同样会触发。Agent 每次动手前会先跑只读脚本确认当前进度：
 
 ```bash
 conda activate alphapi-stem                    # 或 source .venv-alphapi-stem/bin/activate
@@ -63,6 +69,32 @@ python3 scripts/status.py                      # 判断当前第几步、下一�
 python3 scripts/preflight.py                   # 刷机前只读预检
 python scripts/status.py                       # 在专用环境中运行，含串口 i 探测
 ```
+
+### 整体流程速览（刷机 + 激活）
+
+从一块出厂 MicroPython 的 Zero，到能对话的小智 AI，一共九步。第 1～3、5、9 步由 Agent
+引导并复述确认；浏览器、手机和官网上的动作需要你亲自点。
+
+| 步骤 | 做什么 | 谁来做 | 关键点 |
+| --- | --- | --- | --- |
+| 1 认板认线 | 看外观（三键点阵），`ls /dev/cu.usbmodemAlphaPi*` 看到 `AlphaPi2`；确认是数据线 | Agent 查、你确认 | 出现 `AlphaPi_ONES2` 立刻停手；充电线只会亮灯、不出串口 |
+| 2 备环境 | 无 Python 装 Miniconda，建专用环境 `alphapi-stem` 并装 esptool | Agent 引导 | 不装进 base / 系统 Python，也不复用课程的 `alphapi` |
+| 3 备份 | `read-flash 0x0 0x400000` 存成 `zero_backup_日期.bin`，核对 4,194,304 字节 | Agent | 这是刷回 MicroPython 的唯一退路，文件名要记牢 |
+| 4 网页刷机 | Chrome/Edge 打开本地 `AlphaPi_Xiaozhi_Flasher_V2.4.16.html`，选串口、115200、分文件烧录，点「开始烧录」 | **你点** | 固件已内嵌，不用另找 `.bin`；不勾「擦除整片」；写入时绝不拔线 |
+| 5 刷后复检 | 串口看启动横幅 `AlphaPi_Xiaozhi V2.4.16` | Agent | 从此没有 MicroPython REPL，旧脚本不能再推 |
+| 6 配网 | 手机连 `AlphaPi-XZ-xxxx`，或电脑开 `http://<板子IP>/`，填 2.4GHz Wi-Fi 保存重启 | **你填** | 只支持 2.4GHz；别把电脑 Wi-Fi 切到设备热点（无外网） |
+| 7 官方激活 | 门户点「切换到官方服务器 / 获取激活码」→ 重启 → 拿**新**激活码 → `xiaozhi.me` 控制台 → 添加设备 → 填 6 位码 | **你点** | 6 位码由官方服务器签发；旧码 / 本地缓存码无效，必须切官方模式重启后再用新码 |
+| 8 验收 | 控制台列出设备、门户显示「已激活」、按住 **C** 说话有回应 | **你按** | 三者都满足才算成功 |
+| 9 恢复（按需） | `write-flash 0x0 zero_backup_日期.bin` 写回备份 | Agent 引导、你确认 | 会清空 `main.py` 和声音卡片，课后要重推 |
+
+**为什么有几下不能替你做**：连接串口、点「开始烧录」、在 `xiaozhi.me` 添加设备、按住 C 说话、
+物理拔插 USB，都是 Web Serial 弹窗或真人动作。Agent 只会打开页面、备好命令和确认清单，
+最后一下必须由你点；写操作前也会停下来等你点头。
+
+**三个最常踩的坑**：① 拿门户上的旧激活码去官网 → `验证码无效`，要先切官方模式重启拿新码；
+② 官网显示设备 (1) 但板子不说话 → 板子还在本地模式，串口发 `a` 重查；
+③ 刷完推 Python 程序失败 → 已无 REPL，先按第 9 步写回备份。完整细节见 `SKILL.md` 与
+`references/flashing-details.md`，中途卡住先跑 `scripts/status.py` 看下一步。
 
 ## 安全约束速查
 

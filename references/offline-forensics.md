@@ -7,9 +7,10 @@ with respect to the board: `read-flash` only copies flash to a local file.
 
 ## Hard constraints
 
-- `alphapi` conda env only; **esptool at 115200 only, never `--baud`**. A faster baud
-  leaves the chip unresponsive until a physical USB power cycle. The full 4 MB read
-  takes ~110 s — wait for it.
+- Use the dedicated Python env from Step 2 of `SKILL.md` (`alphapi-stem` conda env or a
+  standalone venv), never `base` or system Python; **esptool at 115200 only, never
+  `--baud`**. A faster baud leaves the chip unresponsive until a physical USB power
+  cycle. The full 4 MB read takes ~110 s — wait for it.
 - Use `/dev/cu.*`, never `/dev/tty.*`, no `sudo`. Keep exactly one board connected.
 - Write dumps to a scratch directory, not the lesson repository.
 - Mask any Wi-Fi password found in NVS in every output you produce.
@@ -17,7 +18,7 @@ with respect to the board: `read-flash` only copies flash to a local file.
 ## 1. Dump the whole flash
 
 ```bash
-source /opt/anaconda3/etc/profile.d/conda.sh && conda activate alphapi
+conda activate alphapi-stem   # or: source .venv-alphapi-stem/bin/activate
 PORT=/dev/cu.usbmodemAlphaPi2
 python -m esptool --port "$PORT" --chip esp32c3 \
   read-flash 0x0 0x400000 current_flash_4M.bin
@@ -108,7 +109,7 @@ means config mode is closed (normal after the official-mode boot); long-press **
 ## 6. Cross-check over USB serial (read-only commands only)
 
 ```bash
-source /opt/anaconda3/etc/profile.d/conda.sh && conda activate alphapi
+conda activate alphapi-stem   # or: source .venv-alphapi-stem/bin/activate
 python -m serial.tools.miniterm /dev/cu.usbmodemAlphaPi2 115200   # Ctrl+] to exit
 ```
 

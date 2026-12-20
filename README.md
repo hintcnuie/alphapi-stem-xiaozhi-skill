@@ -6,7 +6,7 @@
 上游固件：[shj4588/AlphaPi-STEM-XIAOZHI](https://github.com/shj4588/AlphaPi-STEM-XIAOZHI) V2.4.16。
 
 > 本 Skill 只适用于 Zero/STEM(C3)，**不适用于 Alpha Pi One S(S2)**。
-> 当前版本：**v1.1.0**（版本管理：`VERSION`、`CHANGELOG.md`、git tag、GitHub Release）。
+> 当前版本：**v1.2.0**（版本管理：`VERSION`、`CHANGELOG.md`、git tag、GitHub Release）。
 
 ## 目录结构
 
@@ -38,13 +38,18 @@ cat ~/.workbuddy/skills/alphapi-stem-xiaozhi-skill/VERSION
 
 ## 环境要求
 
-- macOS；Python 环境 `alphapi`（含 esptool、pyserial）
+- macOS；**浏览器刷机本身不需要本地 Python**，但备份/恢复/串口复检需要 esptool
+- Python 环境按情况三选一（详见 `SKILL.md` Step 2 与 `references/flashing-details.md`）：
+  - 没有 Python → 建议安装 **Miniconda**，再建专用环境 `alphapi-stem`；
+  - 有 Python 且用 conda → 新建专用环境 `alphapi-stem`，**不要**用 base 或课程项目的 `alphapi`；
+  - 有 Python 但没有 conda → 用 `venv` / `uv` 建独立环境 `.venv-alphapi-stem`。
+  - 好处：依赖隔离、版本可复现、可随时删除回退、不污染 base 或系统 Python。
 - Chrome 或 Edge（Web Serial）
 - 本地刷机页 `AlphaPi_Xiaozhi_Flasher_V2.4.16.html`
 - 一根能传数据的 USB Type-C 线
 
 > **本机绑定**：`SKILL.md`、`references/` 与脚本中的 `/Users/Think/...` 路径、
-> `alphapi` conda 环境名、串口前缀均按一台工作站验证过。换机器需按实际环境调整，
+> 推荐专用环境 `alphapi-stem`、串口前缀均按一台工作站验证过。换机器需按实际环境调整，
 > 并先运行 `status.py` 做校验。
 
 ## 使用
@@ -53,9 +58,10 @@ cat ~/.workbuddy/skills/alphapi-stem-xiaozhi-skill/VERSION
 断点续做或排障（验证码无效、已绑定但不能对话、串口静默等）同样会触发。
 
 ```bash
-python3 scripts/status.py                     # 判断当前第几步、下一条命令
+conda activate alphapi-stem                    # 或 source .venv-alphapi-stem/bin/activate
+python3 scripts/status.py                      # 判断当前第几步、下一条命令
 python3 scripts/preflight.py                   # 刷机前只读预检
-/opt/anaconda3/envs/alphapi/bin/python scripts/status.py   # 含串口 i 探测
+python scripts/status.py                       # 在专用环境中运行，含串口 i 探测
 ```
 
 ## 安全约束速查
@@ -72,7 +78,8 @@ python3 scripts/preflight.py                   # 刷机前只读预检
 
 `VERSION` 为当前版本；每次发布打 annotated tag 并创建 GitHub Release，变更写入
 `CHANGELOG.md`。v1.0.0 是原始线性流程基线，v1.1.0 增加安全门槛、状态/续做工具、
-STA 侧门户、激活因果链与完成验收清单。
+STA 侧门户、激活因果链与完成验收清单；v1.2.0 增加 Python 环境决策树，并让
+`preflight.py` / `status.py` 自动发现专用环境。
 
 ## 许可
 

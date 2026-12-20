@@ -56,11 +56,36 @@ Web Serial (`navigator.serial`) requires a secure context. Per MDN
    board resets when the cable is moved. Prefer short USB 2.0 data cables; avoid
    hubs, extension cables, and charger-only power.
 
+## Python environment decision tree (verified 2026-12-20)
+
+The browser flasher uses embedded esptool-js, so **flashing itself needs no local
+Python**. The mandatory 4 MB backup, restore, `chip-id` and post-flash serial check
+do need a Python environment with `esptool` (which bundles `pyserial`). Decide as follows
+and report the decision to the user before running any esptool command.
+
+| Case | Detection | Recommended action |
+| --- | --- | --- |
+| No Python | `python3 --version` fails; `command -v conda` empty | Install **Miniconda**: open `https://repo.anaconda.com/miniconda/`, download the macOS installer (arm64 for Apple Silicon, x86_64 for Intel), install it, then `conda create -n alphapi-stem python=3.11 -y` → `conda activate alphapi-stem` → `python -m pip install esptool`. |
+| Python + conda | `command -v conda && conda --version` works; if not on PATH, `source /opt/anaconda3/etc/profile.d/conda.sh` or `~/miniconda3/etc/profile.d/conda.sh` | Create a **new dedicated** env `alphapi-stem` (same three commands). Never install into `base`, system Python, or the lesson project's `alphapi` env. "alphapi steam" is written `alphapi-stem` because conda env names cannot contain spaces. |
+| Python, no conda | `python3 --version` works; `command -v conda` empty | `python3 -m venv .venv-alphapi-stem` → `source .venv-alphapi-stem/bin/activate` → `python -m pip install esptool`. With `uv`: `uv venv --python 3.11 .venv-alphapi-stem` → `source .venv-alphapi-stem/bin/activate`. |
+| esptool missing | `python -m esptool version` → `No module named esptool` | `python -m pip install esptool` **inside the chosen env only**. Stop if the user insists on `base` or system Python. |
+
+**Benefits to tell the user:** isolation (versions cannot clash with the lesson project
+or other tools), reproducibility (Python 3.11 + esptool 5.x verified), reversibility
+(delete the env instead of repairing the system), and safety (installing into `base`
+previously broke `cryptography/cffi` on this machine). For a machine with no Python,
+Miniconda supplies both the interpreter and an env manager in one installer.
+
+Use the dedicated env for all commands below. Prefer `conda activate alphapi-stem` or
+`source .venv-alphapi-stem/bin/activate`; the old `/opt/anaconda3/envs/alphapi` path is
+kept only as a legacy fallback in the scripts.
+
 ## Command quick reference (macOS / Linux)
 
 ```bash
-# Environment (never use base or system Python)
-source /opt/anaconda3/etc/profile.d/conda.sh && conda activate alphapi
+# Environment: activate the dedicated env from the decision tree above
+# conda: conda activate alphapi-stem
+# venv:  source .venv-alphapi-stem/bin/activate
 
 # Identify port (Zero = AlphaPi2, One S = AlphaPi_ONES2)
 ls /dev/cu.usbmodemAlphaPi*
@@ -77,7 +102,7 @@ wc -c zero_backup_YYYYMMDD.bin
 python -m esptool --port /dev/cu.usbmodemAlphaPi2 --chip esp32c3 \
   write-flash 0x0 zero_backup_YYYYMMDD.bin
 
-# Post-flash read-only serial check (pyserial 3.5 in alphapi; exit with Ctrl+])
+# Post-flash read-only serial check (pyserial ships with esptool; exit with Ctrl+])
 python -m serial.tools.miniterm /dev/cu.usbmodemAlphaPi2 115200
 # macOS alternative: screen /dev/cu.usbmodemAlphaPi2 115200
 
@@ -216,9 +241,11 @@ logs, issues and commits. Never paste real credentials into a public repository.
 
 ## Project documentation index
 
-- Student guide, section 9 and 9.1 (what an AI Skill is, how to invoke this one,
-  manual vs Skill flashing): `kids-science/zero-for-beginners.md`
-- Teacher guide, lesson 4 and the ★ Skill专题 (definition, structure, authoring steps,
+- Student guide, section 9 (manual flashing, Wi-Fi/official activation, five safety
+  rules) and 9.1 (what an AI Skill is, how to invoke this one, manual vs Skill):
+  `kids-science/zero-for-beginners.md`
+- Teacher guide, lesson 4 (activation causal chain, safety gates 7-11) and the ★
+  Skill专题 (definition, Python environment decision tree, structure, authoring steps,
   classroom use): `kids-science/zero-for-beginners-teacher-guide.md`
 - Repository README section 5.1: Alpha Pi Zero flashing
 - `EXPLORATION_2026.md` section 3.1: firmware identification and verification notes

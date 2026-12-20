@@ -1,7 +1,7 @@
 ---
 name: alphapi-stem-xiaozhi-skill
-version: 1.1.0
-description: 把 Alpha Pi Zero / STEM（三键 5×5 点阵 ESP32-C3 板，用户有时写作 STEAM）刷成小智 AI 语音助手的完整操作流程；当用户说"豆包/workbuddy，请使用这个skill，帮我把我的AlphaPi STEAM 刷成小智AI"、要求备份或恢复 Zero 固件、检查 Type-C 数据线与串口、刷后 USB 串口复检、手机连板子热点配 WiFi、官方小智 AI 激活/绑定、或使用 shj4588 AlphaPi-STEM-XIAOZHI V2.4.16 网页刷机工具时触发。断点续做与排障场景同样触发：继续完成未完成的任务、判断刷到第几步、验证码无效/激活失败、控制台已绑定但板子不能对话、串口静默、Web Serial/门户打不开、电脑连设备热点后断网。仅用于 Zero/STEM(C3)，禁止用于 One S(S2)。
+version: 1.2.0
+description: 把 Alpha Pi Zero / STEM（三键 5×5 点阵 ESP32-C3 板，用户有时写作 STEAM）刷成小智 AI 语音助手的完整操作流程；当用户说"豆包/workbuddy，请使用这个skill，帮我把我的AlphaPi STEAM 刷成小智AI"、要求备份或恢复 Zero 固件、检查 Type-C 数据线与串口、准备 esptool 用的 Python 环境（没装 Python 时装 Miniconda、有 Python 时建独立虚拟环境）、刷后 USB 串口复检、手机连板子热点配 WiFi、官方小智 AI 激活/绑定、或使用 shj4588 AlphaPi-STEM-XIAOZHI V2.4.16 网页刷机工具时触发。断点续做与排障场景同样触发：继续完成未完成的任务、判断刷到第几步、验证码无效/激活失败、控制台已绑定但板子不能对话、串口静默、Web Serial/门户打不开、电脑连设备热点后断网。仅用于 Zero/STEM(C3)，禁止用于 One S(S2)。
 agent_created: true
 ---
 
@@ -31,7 +31,9 @@ different 4in1 firmware and a different flashing method.
 4. Keep exactly one board connected during the whole process. One S and Zero share
    VID/PID, so two boards can be confused.
 5. Never unplug, power off, or reset the board while writing. Never put esptool in the
-   conda `base` environment or system Python; use the project environment `alphapi`.
+   conda `base` environment or system Python. Use a **dedicated** environment for this
+   skill (`alphapi-stem` conda env, or a standalone venv); do not reuse the lesson
+   project's `alphapi` env. See Step 2 for the decision tree.
 6. Run the browser flasher from a local file, `localhost`, or HTTPS. A plain remote
    HTTP page cannot use Web Serial. Do not tell the user an online flasher URL exists —
    the upstream repository has no GitHub Pages site.
@@ -56,9 +58,10 @@ different 4in1 firmware and a different flashing method.
 
 ## Agent boundaries, resume and version
 
-**This skill is machine-bound.** Paths under `/Users/Think/...`, the conda env `alphapi`,
-and the port prefix are verified for one workstation. State this and run
-`python3 scripts/status.py` before assuming any step is done.
+**This skill is machine-bound.** Paths under `/Users/Think/...`, the recommended
+dedicated env `alphapi-stem` (or a local venv), and the port prefix are verified for
+one workstation. State this and run `python3 scripts/status.py` before assuming any
+step is done.
 
 | The agent CAN do (read-only) | The user MUST do |
 | --- | --- |
@@ -84,7 +87,9 @@ Quick stage routing:
 
 **Version:** see `VERSION` and `CHANGELOG.md`. v1.0.0 = original linear workflow;
 v1.1.0 adds the safety gates, resume/status tooling, STA-side portal, activation
-causal chain and completion checklist derived from a full 2026-12-20 field run.
+causal chain and completion checklist derived from a full 2026-12-20 field run;
+v1.2.0 adds the Python-environment decision tree (Miniconda / conda `alphapi-stem`
+/ non-conda venv) and updates the scripts to discover the dedicated env.
 
 ## Workflow
 
@@ -95,7 +100,7 @@ causal chain and completion checklist derived from a full 2026-12-20 field run.
 - Run `ls /dev/cu.usbmodemAlphaPi*`. A path containing `AlphaPi2` indicates Zero.
   A path containing `AlphaPi_ONES2` indicates One S — stop immediately.
 - Optionally confirm the chip with `python -m esptool --port <port> --chip esp32c3 chip-id`
-  inside the `alphapi` environment. A C3 chip ID confirms the board family.
+  inside the dedicated environment prepared in Step 2. A C3 chip ID confirms the board family.
 
 ### Step 1 — Verify the USB Type-C data cable
 
@@ -115,9 +120,30 @@ Check in this order:
 
 - Run `ls /dev/cu.usbmodemAlphaPi*` again and use the exact visible path in every command.
   Use `/dev/cu.*`, never `/dev/tty.*`, and do not use `sudo`.
-- Activate the environment: `source /opt/anaconda3/etc/profile.d/conda.sh && conda activate alphapi`.
-- If `python -m esptool` reports `No module named esptool`, stop and ask the user to
-  prepare the project environment from the project README. Do not install into `base`.
+- The browser flasher itself needs **no local Python** (it uses embedded esptool-js), but
+  the mandatory 4 MB backup, restore, `chip-id` and post-flash serial check do. Decide
+  the environment **before** any esptool command:
+
+| Situation | How to check | What to do |
+| --- | --- | --- |
+| No Python installed | `python3 --version` fails and `command -v conda` is empty | **Recommend installing Miniconda**: download the macOS installer from `https://repo.anaconda.com/miniconda/` (Apple Silicon → arm64, Intel → x86_64), install it, then create a dedicated env: `conda create -n alphapi-stem python=3.11 -y` → `conda activate alphapi-stem` → `python -m pip install esptool`. |
+| Python installed **and** conda is available | `command -v conda && conda --version` works (if conda is not on PATH, source its profile first, e.g. `source /opt/anaconda3/etc/profile.d/conda.sh` or `~/miniconda3/etc/profile.d/conda.sh`) | Create a **new dedicated** conda env `alphapi-stem` with the three commands above. Do **not** install into `base`, system Python, or the lesson project's `alphapi` env. Conda env names cannot contain spaces, so "alphapi steam" is written `alphapi-stem`. |
+| Python installed, **no** conda | `python3 --version` works, `command -v conda` is empty | Use a standard virtual environment: `python3 -m venv .venv-alphapi-stem` → `source .venv-alphapi-stem/bin/activate` → `python -m pip install esptool`. If `uv` is installed, `uv venv --python 3.11 .venv-alphapi-stem` is equivalent. |
+| The chosen env lacks esptool | `python -m esptool version` reports `No module named esptool` | Install only **inside that env** with `python -m pip install esptool` (pyserial comes with it). Stop if the user insists on `base` or system Python. |
+
+- **Why a dedicated env — say this to the user:** dependency isolation (esptool/pyserial
+  cannot clash with the lesson project or other Python tools); reproducibility (Python
+  3.11 + esptool 5.x is the verified combination); reversibility (delete the env to roll
+  back, leaving `base` and system Python untouched); safety (this machine previously hit
+  a `cryptography/cffi` conflict when esptool was installed into `base`). If the user has
+  no Python, installing Miniconda gives both the isolated env and a clean way to manage it.
+- In every later command, `python` means the interpreter of that dedicated env:
+  `conda activate alphapi-stem` for conda, or `source .venv-alphapi-stem/bin/activate`
+  for a venv. `preflight.py` / `status.py` also run with plain `python3` (standard library
+  only), but the serial probe needs the dedicated env with pyserial.
+- Never install esptool into `base` or system Python. Keep the flashing toolchain
+  independent of the course project's `alphapi` env. Full commands and rationale are in
+  `references/flashing-details.md` under "Python environment decision tree".
 
 ### Step 3 — Back up the current firmware
 
@@ -176,10 +202,11 @@ Check in this order:
   cable connected; close the browser's serial connection first so the port is free.
 - Re-run `ls /dev/cu.usbmodemAlphaPi*`. The port must still be
   `/dev/cu.usbmodemAlphaPi2`. If it vanished, replug once (allowed now) and retry.
-- Open a 115200 serial monitor inside `alphapi` (pyserial 3.5 is available):
+- Open a 115200 serial monitor inside the dedicated env from Step 2 (pyserial comes
+  with esptool):
 
   ```bash
-  source /opt/anaconda3/etc/profile.d/conda.sh && conda activate alphapi
+  conda activate alphapi-stem      # or: source .venv-alphapi-stem/bin/activate
   python -m serial.tools.miniterm /dev/cu.usbmodemAlphaPi2 115200
   ```
 
@@ -312,6 +339,7 @@ Skip this step if the user selected the local server: local mode needs no activa
 
 ### Step 10 — Restore the MicroPython backup (only on explicit request)
 
+- Activate the dedicated env from Step 2 first; every `python` below refers to it.
 - Re-run `ls /dev/cu.usbmodemAlphaPi*` and confirm the port.
 - Confirm the exact backup filename with the user, then run:
 
@@ -332,6 +360,9 @@ Skip this step if the user selected the local server: local mode needs no activa
 | Symptom | Likely cause | Action |
 | --- | --- | --- |
 | Board lights up but no `cu.usbmodem*` port | Charge-only USB-C cable | Replace with a data cable; cross-check with a phone |
+| `python3: command not found` | No Python on the machine | Install Miniconda, create `alphapi-stem` env (Step 2); browser flasher alone still cannot back up |
+| `conda: command not found` but Python exists | Python without conda | Create `.venv-alphapi-stem` with `venv` or `uv` (Step 2); do not install into system Python |
+| `No module named esptool` | esptool missing in the active env | `python -m pip install esptool` inside the dedicated env; never in `base` |
 | Port appears as `AlphaPi_ONES2` | One S board connected | Stop; this skill is Zero/STEM only |
 | `No serial data received` | Board hung, port occupied, wrong port name | Unplug/replug, close serial monitors, use `/dev/cu.*`, no sudo |
 | Flasher buttons do nothing | Page served over plain remote HTTP | Open local `file://`, `localhost`, or an HTTPS page |
@@ -354,8 +385,9 @@ Skip this step if the user selected the local server: local mode needs no activa
 
 ## Resources
 
-- `references/flashing-details.md` — firmware facts, exact URLs, browser security context,
-  post-flash USB serial recheck, Wi-Fi/activation details and official doc URLs,
+- `references/flashing-details.md` — **Python environment decision tree** (Miniconda /
+  conda `alphapi-stem` / non-conda venv), firmware facts, exact URLs, browser security
+  context, post-flash USB serial recheck, Wi-Fi/activation details and official doc URLs,
   troubleshooting detail, and links to the project's student/teacher guides.
 - `scripts/preflight.py` — read-only check for environment, port, local flasher page,
   and existing backup files; prints the commands to use. It never writes to the board.
@@ -367,7 +399,9 @@ Skip this step if the user selected the local server: local mode needs no activa
   includes credential-masking rules.
 - `VERSION`, `CHANGELOG.md` — version metadata for this skill package.
 - Local upstream repository: `/Users/Think/Documents-Local/dev/AlphaPi-STEM-XIAOZHI`.
-- Project docs: `kids-science/zero-for-beginners.md` section 9 (manual flashing) and 9.1
-  (what an AI Skill is, how to invoke this one, manual vs Skill), plus
-  `kids-science/zero-for-beginners-teacher-guide.md` lesson 4 and its ★ Skill专题
-  (definition, structure, authoring steps, classroom use) in the lesson repository.
+- Project docs: `kids-science/zero-for-beginners.md` section 9 (manual flashing,
+  Wi-Fi/activation, five safety rules for adults) and 9.1 (what an AI Skill is, how to
+  invoke this one, manual vs Skill), plus
+  `kids-science/zero-for-beginners-teacher-guide.md` lesson 4 (activation causal chain,
+  safety gates 7-11) and its ★ Skill专题 (definition, environment decision tree,
+  structure, authoring steps, classroom use) in the lesson repository.

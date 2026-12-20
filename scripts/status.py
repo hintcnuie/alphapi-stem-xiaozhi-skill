@@ -8,8 +8,9 @@ you explicitly accept the reset caused by esptool.
 
     python3 scripts/status.py [--sta-ip 192.168.50.42] [--flash]
 
-Run with the `alphapi` conda python to enable the serial probe:
-    /opt/anaconda3/envs/alphapi/bin/python scripts/status.py
+Run with the dedicated env python to enable the serial probe:
+    conda activate alphapi-stem && python scripts/status.py
+    # or: source .venv-alphapi-stem/bin/activate && python scripts/status.py
 """
 
 import argparse
@@ -22,7 +23,17 @@ from datetime import date
 from pathlib import Path
 
 FLASHER = Path("/Users/Think/Documents-Local/dev/AlphaPi-STEM-XIAOZHI/AlphaPi_Xiaozhi_Flasher_V2.4.16.html")
-ENV_PYTHON = Path("/opt/anaconda3/envs/alphapi/bin/python")
+SKILL_DIR = Path(__file__).resolve().parent.parent
+# Dedicated env for this skill first; the lesson project's `alphapi` is only a legacy fallback.
+ENV_CANDIDATES = (
+    Path("/opt/anaconda3/envs/alphapi-stem/bin/python"),
+    Path.home() / "miniconda3/envs/alphapi-stem/bin/python",
+    Path.home() / "anaconda3/envs/alphapi-stem/bin/python",
+    Path.home() / "miniforge3/envs/alphapi-stem/bin/python",
+    SKILL_DIR / ".venv-alphapi-stem/bin/python",
+    Path.cwd() / ".venv-alphapi-stem/bin/python",
+    Path("/opt/anaconda3/envs/alphapi/bin/python"),
+)
 BACKUP_PREFIX = "zero_backup_"
 PORT = "/dev/cu.usbmodemAlphaPi2"
 REPOS = (
@@ -38,12 +49,23 @@ def run(cmd, timeout=15):
         return None
 
 
+def find_env_python():
+    """Return (python path, esptool version) for the first dedicated env with esptool."""
+    for candidate in ENV_CANDIDATES:
+        if not candidate.exists():
+            continue
+        result = run([str(candidate), "-m", "esptool", "version"], timeout=20)
+        if result and result.returncode == 0:
+            return candidate, result.stdout.strip().splitlines()[0]
+    return None, None
+
+
 def serial_probe():
     """Send the read-only `i` command and return its text (no reset, no writes)."""
     try:
-        import serial  # noqa: F401 - optional, provided by the alphapi env
+        import serial  # noqa: F401 - optional, provided by the dedicated env
     except ImportError:
-        return None, "serial module unavailable (run with the alphapi python)"
+        return None, "serial module unavailable (run with the alphapi-stem env / venv python)"
     try:
         s = serial.Serial(PORT, 115200, timeout=0.3)
         s.reset_input_buffer()
@@ -93,8 +115,11 @@ def portal_state(ip):
 
 def flash_signature():
     """Optional: read the first 64 KB and classify the partition table."""
+    env_python, _ = find_env_python()
+    if env_python is None:
+        return None, "no dedicated env with esptool (see SKILL.md Step 2)"
     r = run([
-        str(ENV_PYTHON), "-m", "esptool", "--port", PORT, "--chip", "esp32c3",
+        str(env_python), "-m", "esptool", "--port", PORT, "--chip", "esp32c3",
         "read-flash", "0x0", "0x10000", "/tmp/alphapi_status_head.bin",
     ], timeout=90)
     if not r or r.returncode != 0:
@@ -131,12 +156,13 @@ def main():
         return 0
     print(f"  Zero/STEM candidate: {zero[0]}")
 
-    if ENV_PYTHON.exists():
-        v = run([str(ENV_PYTHON), "-m", "esptool", "version"])
-        print(f"esptool: {'OK' if v and v.returncode == 0 else 'NOT AVAILABLE'} (115200 ONLY, never --baud)")
+    env_python, version = find_env_python()
+    if env_python:
+        print(f"esptool: OK ({version}) in {env_python} (115200 ONLY, never --baud)")
     else:
-        print(f"esptool: alphapi env missing at {ENV_PYTHON}")
-        notes.append("prepare the alphapi conda env from the project README")
+        print("esptool: NOT AVAILABLE in a dedicated env -> see SKILL.md Step 2")
+        notes.append("no Python: install Miniconda -> conda create -n alphapi-stem python=3.11 -y; "
+                     "Python + conda: create NEW alphapi-stem; Python without conda: venv .venv-alphapi-stem")
 
     print(f"Flasher page: {'OK ' + str(FLASHER.stat().st_size) + ' bytes' if FLASHER.exists() else 'MISSING'}")
 
@@ -195,7 +221,7 @@ def main():
             notes.append("firmware looks flashed; confirm version string via offline forensics")
 
     print("\n== Current stage / next command ==")
-    print(f"  {stage or 'undetermined — run with the alphapi python and/or --sta-ip'}")
+    print(f"  {stage or 'undetermined — run with the dedicated-env python and/or --sta-ip'}")
     for n in notes:
         print(f"  - {n}")
     print("  - Full read-only fallback: references/offline-forensics.md")

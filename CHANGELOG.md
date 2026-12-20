@@ -3,6 +3,26 @@
 Versions are managed as annotated git tags + GitHub Releases; `VERSION` holds the
 current one. All dates are in the Asia/Shanghai timezone.
 
+## [1.2.0] — 2026-12-20
+
+### Added
+- **Python environment decision tree** in `SKILL.md` Step 2 and
+  `references/flashing-details.md`: no Python → recommend installing Miniconda and
+  creating `alphapi-stem`; Python + conda → create a NEW dedicated `alphapi-stem` env
+  (never `base`, system Python, or the lesson project's `alphapi`); Python without
+  conda → `venv` / `uv` env `.venv-alphapi-stem`. Includes the benefits to tell users
+  (isolation, reproducibility, reversibility, avoiding the earlier `cryptography/cffi`
+  conflict) and the note that conda env names cannot contain spaces.
+- Decision-table rows for missing Python, missing conda and missing esptool.
+
+### Changed
+- Safety gate 5, agent boundaries, Step 0/6/10 and offline-forensics now refer to the
+  dedicated environment instead of the hard-coded lesson `alphapi` env.
+- `preflight.py` and `status.py` discover the dedicated env automatically (conda
+  `alphapi-stem` in common install locations, local `.venv-alphapi-stem`, with the old
+  `alphapi` path kept only as a legacy fallback) and print activation instructions.
+- `README.md` environment requirements and version metadata updated.
+
 ## [1.1.0] — 2026-12-20
 
 Improvements from a complete field run: flash → Wi-Fi → console binding → first

@@ -14,7 +14,17 @@ from datetime import date
 from pathlib import Path
 
 FLASHER = Path("/Users/Think/Documents-Local/dev/AlphaPi-STEM-XIAOZHI/AlphaPi_Xiaozhi_Flasher_V2.4.16.html")
-ENV_PYTHON = Path("/opt/anaconda3/envs/alphapi/bin/python")
+SKILL_DIR = Path(__file__).resolve().parent.parent
+# Dedicated env for this skill first; the lesson project's `alphapi` is only a legacy fallback.
+ENV_CANDIDATES = (
+    Path("/opt/anaconda3/envs/alphapi-stem/bin/python"),
+    Path.home() / "miniconda3/envs/alphapi-stem/bin/python",
+    Path.home() / "anaconda3/envs/alphapi-stem/bin/python",
+    Path.home() / "miniforge3/envs/alphapi-stem/bin/python",
+    SKILL_DIR / ".venv-alphapi-stem/bin/python",
+    Path.cwd() / ".venv-alphapi-stem/bin/python",
+    Path("/opt/anaconda3/envs/alphapi/bin/python"),
+)
 BACKUP_PREFIX = "zero_backup_"
 
 
@@ -23,6 +33,17 @@ def run(cmd):
         return subprocess.run(cmd, capture_output=True, text=True, timeout=20)
     except Exception as exc:  # noqa: BLE001 - diagnostic script
         return None
+
+
+def find_env_python():
+    """Return (python path, esptool version) for the first dedicated env with esptool."""
+    for candidate in ENV_CANDIDATES:
+        if not candidate.exists():
+            continue
+        result = run([str(candidate), "-m", "esptool", "version"])
+        if result and result.returncode == 0:
+            return candidate, result.stdout.strip().splitlines()[0]
+    return None, None
 
 
 def main():
@@ -39,14 +60,18 @@ def main():
     elif not ones:
         print("No Zero port: verify a USB Type-C DATA cable (charging-only cables give no port).")
 
-    if ENV_PYTHON.exists():
-        result = run([str(ENV_PYTHON), "-m", "esptool", "version"])
-        if result and result.returncode == 0:
-            print(f"esptool: OK ({result.stdout.strip().splitlines()[0]})")
+    env_python, version = find_env_python()
+    if env_python:
+        print(f"esptool: OK ({version}) in {env_python}")
+        if "alphapi-stem" in str(env_python):
+            print("  activate with: conda activate alphapi-stem  # or: source .venv-alphapi-stem/bin/activate")
         else:
-            print("esptool: NOT AVAILABLE in alphapi env -> prepare env from project README.")
+            print("  NOTE: legacy alphapi env found; create a dedicated alphapi-stem per SKILL.md Step 2")
     else:
-        print(f"alphapi env not found at {ENV_PYTHON}; activate conda env before esptool.")
+        print("esptool: NOT AVAILABLE in a dedicated env -> see SKILL.md Step 2.")
+        print("  no Python: install Miniconda, then conda create -n alphapi-stem python=3.11 -y")
+        print("  Python + conda: create a NEW alphapi-stem env (never base / system / lesson alphapi)")
+        print("  Python, no conda: python3 -m venv .venv-alphapi-stem; then pip install esptool")
 
     if FLASHER.exists():
         size = FLASHER.stat().st_size
@@ -89,8 +114,9 @@ def main():
     print("\nOpen the flasher with Chrome/Edge (file://), select <PORT>, baud 115200,")
     print("choose '分文件烧录（推荐）', then click 开始烧录 only after backup and confirmation.")
     print("\nHARD RULES: esptool at 115200 ONLY (never --baud, it hangs the chip until a")
-    print("physical USB power cycle); never move the computer's Wi-Fi onto the board AP;")
-    print("portal/Chrome clicks and holding key C are user actions, not agent actions.")
+    print("physical USB power cycle); esptool ONLY in a dedicated env (never base or system")
+    print("Python); never move the computer's Wi-Fi onto the board AP; portal/Chrome clicks")
+    print("and holding key C are user actions, not agent actions.")
     print("Resuming an interrupted run? Run: scripts/status.py")
     return 0
 

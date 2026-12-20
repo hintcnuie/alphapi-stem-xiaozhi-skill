@@ -1,0 +1,8 @@
+.DS_Store
+__MACOSX/
+*.bin
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.log

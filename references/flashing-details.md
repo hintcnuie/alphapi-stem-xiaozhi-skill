@@ -86,6 +86,32 @@ python -m serial.tools.miniterm /dev/cu.usbmodemAlphaPi2 115200
 # F=FACTORY RESET (destructive: clears WiFi/server/activation); never send implicitly
 ```
 
+Full command set printed by the V2.4.16 boot banner (verified over USB serial):
+
+| Key | Effect |
+| --- | --- |
+| `o` | switch to official server (snapshot first) |
+| `l` | switch to local server |
+| `a` | **write `actboot` flag, reboot, then live OTA activation check** |
+| `i` | current server info, token presence, `ready/rec/play`, decoder stats |
+| `h` | send hello |
+| `1` / `0` | start / stop listen |
+| `w` | toggle the config web portal |
+| `s` | stop |
+| `r` | reconnect WebSocket |
+| `F` | **factory reset** (clears Wi-Fi/server/activation) — never send implicitly |
+| `v` | verbose diagnostics |
+| A long-press 2 s | toggle config portal (physical) |
+
+`a` is the key repair command: `[ACT] 联网核对激活状态：写 actboot 标志，重启后 OTA 实查...`
+→ `[CFG] 配置模式关闭，回 STA` → reboot banner → `[OTA] 激活完成 ✅`
+→ `[SRV] wss://api.tenclass.net:443/xiaozhi/v1/ (虾哥官方)` + `token: 已设置`
+→ `[WS] 待机（按需连接：按住说话时才连）`. `r` then proves the handshake:
+`[WS] 已连接` / `服务器 hello 握手成功 ✅` / `[SRV] ready=1`.
+
+Boot banner key map: `按住 C=说话/播放中按下即打断 | A 单击=音量- | B 单击=音量+`
+`(25 档，1 像素1档) | A 长按2s=配网门户`.
+
 ## Post-flash Wi-Fi and official activation (verified 2026-12-20)
 
 Official references:
@@ -129,6 +155,31 @@ Generic upstream background (do not conflate with this fork):
   and quotas may change; GitHub binding is optional and unlocks more models/features.
   Never promise permanent free service.
 
+## STA-side portal and activation code semantics (field-verified 2026-12-20)
+
+- The httpd serves the **same** config page on the STA address once the board joins the
+  router Wi-Fi: `http://<device-sta-ip>/` (field example `http://192.168.50.42/`,
+  hostname `esp32c3-90fc70` in `arp -a`, IP also cached in NVS `WIFI_STA_DEF`).
+  Using it keeps the computer online. **Do not switch the computer's Wi-Fi to
+  `AlphaPi-XZ-xxxx`** — that AP has no uplink and disconnects the user.
+- `当前模式: 未配置（新设备）` + server block `未配置（新设备：…或点上方激活按钮连官方)`
+  means local mode. Its `状态: 未激活 · 激活码: xxxxxx` is a **locally cached**
+  `cfg/actcode` (also readable from NVS `actcode`), not an OTA-registered code.
+  Submitting it on xiaozhi.me returns `验证码无效，请重新输入`.
+- Order that works: click `切换到官方服务器 / 获取激活码（重启生效）` → response
+  `✅ 设备 2 秒后重启，切换到官方服务器并联网实查激活状态…` → reboot performs the
+  OTA check in pure STA → a server-registered code appears → submit **that** code.
+  Portal actions are GET forms with one-time tokens (`name='t' value=...`), so a
+  refreshed old URL does nothing.
+- Reverse mismatch: console shows `设备 (1)` but the board stays in local mode
+  (`[SRV] ws://:8000/xiaozhi/v1/ (本地服务器)`, `token: (空)`, `ready=0`). Send serial
+  `a` to force the OTA recheck and token fetch.
+- After official-mode boot the config portal closes (STA-side `HTTP 502`) and the AP
+  disappears from Wi-Fi scans. Expected behaviour; long-press **A** 2 s to reopen.
+- Completion signals: console 设备管理 lists the device, portal 已激活, `i` shows
+  `wss://api.tenclass.net:443/xiaozhi/v1/ (虾哥官方)` / `token: 已设置` / `ready=1`,
+  `r` yields `服务器 hello 握手成功 ✅`, and holding **C** produces a spoken reply.
+
 ## Troubleshooting
 
 | Symptom | Cause | Action |
@@ -145,6 +196,23 @@ Generic upstream background (do not conflate with this fork):
 | Portal shows 已激活（本地缓存） but silent | Unbound on xiaozhi.me, stale cache | Click **重启并联网核对激活状态** or send `a`; rebind with current code |
 | No 6-digit activation code shown | Still local mode, or OTA not reached | Switch to official mode, wait for STA reboot, press C or send `a` |
 | After restore, no HELLO | `main.py` and audio cards were cleared | Deploy `hello_keys_c3.py` and re-upload A/B/C `.dat` files |
+| `验证码无效，请重新输入` on xiaozhi.me | Cached `cfg/actcode`, device never did official-mode OTA | Switch to official mode, wait for reboot, submit the new code |
+| Console shows 设备 (1), board silent | Board still local: `ws://:8000/`, empty token, `ready=0` | Send `a`, then `r`; verify `token: 已设置` |
+| No serial banner / `i` reply, all resets fail | Board hung after `--baud` speed-up | Physical USB power cycle 3-5 s; 115200 only, always |
+| Computer offline after joining `AlphaPi-XZ-xxxx` | Config-only AP has no uplink | Rejoin router Wi-Fi; use `http://<device-sta-ip>/` |
+| STA portal 502 / AP gone | Config mode closed after official-mode boot | Expected; long-press A 2 s to reopen |
+
+## Offline forensics and credential handling
+
+See `references/offline-forensics.md` for the full procedure. In short: at 115200,
+`read-flash 0x0 0x400000` (~110 s) gives a file that reveals the partition table
+(MicroPython `factory`/`vfs` vs Xiaozhi `app0`/`otadata`/`spiffs`), the exact version
+banner string, the config AP SSID, the cached STA IP and NVS keys (`sta.ssid`,
+`sta.pswd`, `actcode`, `actboot`, `opmode`, `dhcp_state`). This is the reliable
+read-only fallback when the USB serial is silent.
+
+**Privacy:** NVS stores the Wi-Fi password in plaintext. Mask it in chat replies,
+logs, issues and commits. Never paste real credentials into a public repository.
 
 ## Project documentation index
 

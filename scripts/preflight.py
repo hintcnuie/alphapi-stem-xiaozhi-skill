@@ -82,8 +82,16 @@ def main():
     print(f"  cd {repo}")
     print(f"  ls -l {target}")
     print("  python -m esptool --port <PORT> --chip esp32c3 read-flash 0x0 0x400000 " + target)
+    chrome = Path("/Applications/Google Chrome.app").exists()
+    edge = Path("/Applications/Microsoft Edge.app").exists()
+    print(f"Web Serial browser: {'Chrome' if chrome else ('Edge' if edge else 'MISSING -> install Chrome or Edge')}")
+
     print("\nOpen the flasher with Chrome/Edge (file://), select <PORT>, baud 115200,")
     print("choose '分文件烧录（推荐）', then click 开始烧录 only after backup and confirmation.")
+    print("\nHARD RULES: esptool at 115200 ONLY (never --baud, it hangs the chip until a")
+    print("physical USB power cycle); never move the computer's Wi-Fi onto the board AP;")
+    print("portal/Chrome clicks and holding key C are user actions, not agent actions.")
+    print("Resuming an interrupted run? Run: scripts/status.py")
     return 0
 
 
